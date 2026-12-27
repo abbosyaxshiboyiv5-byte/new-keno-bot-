@@ -14,48 +14,57 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 RENDER_URL = os.getenv("RENDER_EXTERNAL_URL")
 PORT = int(os.getenv("PORT", "10000"))
 
-video_id = None
+videos = {}
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "Davomini olish uchun 9 raqamini yuboring!"
+        "Kerakli video kodini yuboring.\n"
+        "Masalan: 1, 2, 3 yoki 10."
     )
 
 
 async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    global video_id
-
     if update.effective_user.id != ADMIN_ID:
         return
 
-    if update.message.video:
-        video_id = update.message.video.file_id
-        await update.message.reply_text("Video saqlandi!")
+    code = (update.message.caption or "").strip()
+
+    if not code.isdigit():
+        await update.message.reply_text(
+            "Videoga izoh sifatida kod yozing. Masalan: 1"
+        )
+        return
+
+    videos[code] = update.message.video.file_id
+
+    await update.message.reply_text(
+        f"{code}-kodli video saqlandi!"
+    )
 
 
 async def receive_number(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.message.text == "9":
-        if video_id:
-            await update.message.reply_video(video_id)
-        else:
-            await update.message.reply_text(
-                "Video hali yuklanmagan."
-            )
+    code = update.message.text.strip()
+
+    if not code.isdigit():
+        return
+
+    if code in videos:
+        await update.message.reply_video(videos[code])
+    else:
+        await update.message.reply_text(
+            "Bu kod bo‘yicha video topilmadi."
+        )
 
 
 if not BOT_TOKEN or not RENDER_URL:
     raise RuntimeError("BOT_TOKEN yoki RENDER_EXTERNAL_URL topilmadi")
 
-app = (
-    ApplicationBuilder()
-    .token(BOT_TOKEN)
-    .build()
-)
+app = ApplicationBuilder().token(BOT_TOKEN).build()
 
 app.add_handler(CommandHandler("start", start))
 app.add_handler(MessageHandler(filters.VIDEO, receive_video))
-app.add_handler(MessageHandler(filters.TEXT, receive_number))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, receive_number))
 
 app.run_webhook(
     listen="0.0.0.0",
@@ -64,4 +73,3 @@ app.run_webhook(
     webhook_url=f"{RENDER_URL.rstrip('/')}/{BOT_TOKEN}",
     drop_pending_updates=True
 )
-
